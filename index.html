@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pug N Play Sports — Open World Hub</title>
+  <script src="./pug-base64.js"></script>
+  <script src="./dualsense.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; font-family: system-ui, -apple-system, sans-serif; background: #87ceeb; }
+    canvas { display: block; }
+
+    .hud-top {
+      position: fixed; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none;
+    }
+    .title-pill {
+      background: rgba(255,255,255,0.92); padding: 10px 18px; border-radius: 999px;
+      font-weight: 800; color: #0f172a; box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    }
+    .conn-btn {
+      pointer-events: auto; cursor: pointer; border: none;
+      background: #16a34a; color: #fff; font-weight: 700;
+      padding: 10px 16px; border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+    }
+    .portal-prompt {
+      position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9); color: #fff;
+      padding: 14px 24px; border-radius: 16px; text-align: center;
+      font-weight: 700; font-size: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .portal-prompt.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+    .portal-prompt span { color: #fde047; }
+    .controls-hint {
+      position: fixed; bottom: 14px; left: 14px;
+      background: rgba(255,255,255,0.82); padding: 8px 12px; border-radius: 10px;
+      font-size: 12px; color: #334155; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud-top">
+    <div class="title-pill">🐾 Pug N Play Sports Island</div>
+    <button class="conn-btn" id="connectBtn">Connect PS5 Controller</button>
+  </div>
+
+  <div class="controls-hint">
+    Move: <b>WASD / Arrows / Left Stick</b> &nbsp;•&nbsp; Camera: <b>Right Stick / Q, E, R, F</b> &nbsp;•&nbsp; Enter Sport: <b>Space / Enter / X</b>
+  </div>
+
+  <div class="portal-prompt" id="portalPrompt">
+    Walk into a sport zone to play
+  </div>
+
+  <script src="./libs/three/build/three.min.js"></script>
+  <script src="./libs/three/build/GLTFLoader.js"></script>
+  <script>
+    if (typeof THREE === 'undefined') {
+      alert('Global THREE did not load. For file:// without a local server, you need a non-module/UMD global build of Three.js.');
+    }
+
+    // ==========================================
+    // 1. SCENE, CAMERA, LIGHTING & ENDLESS GROUND
+    // ==========================================
+    const WORLD_SCALE = 3.6;
+    const PLAY_RADIUS = 52 * WORLD_SCALE;
+    const HORIZON_COLOR = 0xbae6fd;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(HORIZON_COLOR);
+    scene.fog = new THREE.FogExp2(HORIZON_COLOR, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 2200);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x38a169, 0.95);
+    scene.add(hemiLight);
+
+    const sun = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    sun.position.set(85, 120, 70);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -180;
+    sun.shadow.camera.right = 180;
+    sun.shadow.camera.top = 180;
+    sun.shadow.camera.bottom = -180;
+    sun.shadow.camera.far = 420;
+    scene.add(sun);
+
+    function makeGrassTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const g = c.getContext('2d');
+
+      g.fillStyle = '#3cb357';
+      g.fillRect(0, 0, c.width, c.height);
+
+      for (let i = 0; i < 320; i++) {
+        const px = Math.random() * c.width;
+        const py = Math.random() * c.height;
+        const r = 8 + Math.random() * 24;
+        g.fillStyle = i % 2 === 0 ? 'rgba(92, 204, 98, 0.28)' : 'rgba(34, 139, 59, 0.25)';
+        g.beginPath();
+        g.arc(px, py, r, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      for (let i = 0; i < 2600; i++) {
+        const bx = Math.random() * c.width;
+        const by = Math.random() * c.height;
+        const h = 5 + Math.random() * 9;
+        const lean = (Math.random() - 0.5) * 6;
+        g.strokeStyle = i % 3 === 0 ? '#74d678' : i % 3 === 1 ? '#2e9e49' : '#55bd5d';
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.moveTo(bx, by);
+        g.quadraticCurveTo(bx + lean * 0.5, by - h * 0.6, bx + lean, by - h);
+        g.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(220, 220);
+      return tex;
+    }
+
+    const grassTex = makeGrassTexture();
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(4200, 4200),
+      new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.92 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const plazaRadius = 8.5 * WORLD_SCALE;
+    const plaza = new THREE.Mesh(
+      new THREE.CylinderGeometry(plazaRadius, plazaRadius * 1.05, 0.16, 36),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72 })
+    );
+    plaza.position.y = 0.02;
+    plaza.receiveShadow = true;
+    scene.add(plaza);
+
+    // ==========================================
+    // 2. SPORT ZONES, STADIUM & SOLID COLLIDERS
+    // ==========================================
+    const sportZones = [
+      { id: 'bowling',  name: 'Bowling',  url: './bowling.html',  x: 0,           z: -34 * WORLD_SCALE, color: 0x38bdf8, radius: 5.5 * WORLD_SCALE },
+      { id: 'baseball', name: 'Baseball', url: './baseball.html', x: 34 * WORLD_SCALE,  z: -11 * WORLD_SCALE, color: 0xf97316, radius: 6.5 * WORLD_SCALE },
+      { id: 'golf',     name: 'Golf',     url: './golf.html',     x: 23 * WORLD_SCALE,  z: 31 * WORLD_SCALE,  color: 0x22c55e, radius: 6.0 * WORLD_SCALE },
+      { id: 'tennis',   name: 'Tennis',   url: './tennis.html',   x: -23 * WORLD_SCALE, z: 31 * WORLD_SCALE,  color: 0xeab308, radius: 6.0 * WORLD_SCALE },
+      { id: 'boxing',   name: 'Boxing',   url: './boxing.html',   x: -34 * WORLD_SCALE, z: -11 * WORLD_SCALE, color: 0xef4444, radius: 5.5 * WORLD_SCALE }
+    ];
+
+    const zoneMeshes = [];
+    const pathSegments = [];
+    const solidBoxes = [];
+
+    function registerBoxCollider(cx, cz, width, depth, pad = 1.1) {
+      solidBoxes.push({
+        minX: cx - width * 0.5 - pad,
+        maxX: cx + width * 0.5 + pad,
+        minZ: cz - depth * 0.5 - pad,
+        maxZ: cz + depth * 0.5 + pad
+      });
+    }
+
+    function makeTextSign(text, bgHex) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.roundRect(8, 8, 496, 112, 24);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 46px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 66);
+      const tex = new THREE.CanvasTexture(c);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+      sprite.scale.set(8.5 * WORLD_SCALE, 2.1 * WORLD_SCALE, 1);
+      return sprite;
+    }
+
+    for (const z of sportZones) {
+      const group = new THREE.Group();
+      group.position.set(z.x, 0, z.z);
+
+      const pad = new THREE.Mesh(
+        new THREE.CylinderGeometry(z.radius, z.radius, 0.16, 36),
+        new THREE.MeshStandardMaterial({ color: z.color, roughness: 0.45, opacity: 0.88, transparent: true })
+      );
+      pad.position.y = 0.05;
+      pad.receiveShadow = true;
+      group.add(pad);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(z.radius + 0.25, 0.26, 10, 44),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: z.color, emissiveIntensity: 0.6 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.24;
+      group.add(ring);
+
+      if (z.id === 'bowling') {
+        const bldgW = 10 * WORLD_SCALE;
+        const bldgH = 4.5 * WORLD_SCALE;
+        const bldgD = 5 * WORLD_SCALE;
+        const bldgLocalZ = -4.5 * WORLD_SCALE;
+
+        const building = new THREE.Mesh(
+          new THREE.BoxGeometry(bldgW, bldgH, bldgD),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+        );
+        building.position.set(0, bldgH * 0.5, bldgLocalZ);
+        building.castShadow = true;
+        building.receiveShadow = true;
+        group.add(building);
+
+        const awning = new THREE.Mesh(
+          new THREE.BoxGeometry(10.6 * WORLD_SCALE, 0.6 * WORLD_SCALE, 1.8 * WORLD_SCALE),
+          new THREE.MeshStandardMaterial({ color: z.color })
+        );
+        awning.position.set(0, 3.2 * WORLD_SCALE, -1.6 * WORLD_SCALE);
+        awning.castShadow = true;
+        group.add(awning);
+
+        registerBoxCollider(z.x, z.z + bldgLocalZ, bldgW, bldgD, 1.2);
+      } else if (z.id === 'baseball') {
+        const diamond = new THREE.Mesh(
+          new THREE.PlaneGeometry(7.2 * WORLD_SCALE, 7.2 * WORLD_SCALE),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.95 })
+        );
+        diamond.rotation.x = -Math.PI / 2;
+        diamond.rotation.z = Math.PI / 4;
+        diamond.position.y = 0.14;
+        diamond.receiveShadow = true;
+        group.add(diamond);
+
+        const mound = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.75 * WORLD_SCALE, 1.15 * WORLD_SCALE, 0.24, 20),
+          new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.92 })
+        );
+        mound.position.set(0, 0.16, 0);
+        mound.receiveShadow = true;
+        group.add(mound);
+
+        const baseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+        const baseSize = 0.62 * WORLD_SCALE;
+        const baseOffset = 2.45 * WORLD_SCALE;
+        const baseCoords = [
+          [0, baseOffset],
+          [baseOffset, 0],
+          [0, -baseOffset],
+          [-baseOffset, 0]
+        ];
+
+        baseCoords.forEach(([bx, bz], idx) => {
+          const baseMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(baseSize, 0.12, baseSize),
+            baseMat
+          );
+          baseMesh.position.set(bx, 0.18, bz);
+          if (idx === 0) baseMesh.rotation.y = Math.PI / 4;
+          baseMesh.castShadow = true;
+          baseMesh.receiveShadow = true;
+          group.add(baseMesh);
+        });
+
+        const standMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: z.color, roughness: 0.45 });
+        const seatMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.7 });
+
+        const backStandW = 14 * WORLD_SCALE;
+        const backStandH = 5.2 * WORLD_SCALE;
+        const backStandD = 3.2 * WORLD_SCALE;
+        const backStandZ = -6.2 * WORLD_SCALE;
+
+        const backStand = new THREE.Mesh(new THREE.BoxGeometry(backStandW, backStandH, backStandD), standMat);
+        backStand.position.set(0, backStandH * 0.5, backStandZ);
+        backStand.castShadow = true;
+        backStand.receiveShadow = true;
+        group.add(backStand);
+
+        const backSeats = new THREE.Mesh(new THREE.BoxGeometry(backStandW * 0.92, 1.1 * WORLD_SCALE, backStandD * 0.7), seatMat);
+        backSeats.position.set(0, backStandH + 0.5 * WORLD_SCALE, backStandZ + 0.3 * WORLD_SCALE);
+        group.add(backSeats);
+
+        const backRoofTrim = new THREE.Mesh(new THREE.BoxGeometry(backStandW + 0.8, 0.55 * WORLD_SCALE, backStandD + 0.8), trimMat);
+        backRoofTrim.position.set(0, backStandH + 1.2 * WORLD_SCALE, backStandZ);
+        backRoofTrim.castShadow = true;
+        group.add(backRoofTrim);
+
+        registerBoxCollider(z.x, z.z + backStandZ, backStandW, backStandD, 1.0);
+
+        const sideStandW = 2.8 * WORLD_SCALE;
+        const sideStandH = 3.6 * WORLD_SCALE;
+        const sideStandD = 9.5 * WORLD_SCALE;
+        [-1, 1].forEach((dir) => {
+          const sx = dir * 6.2 * WORLD_SCALE;
+          const sz = -1.2 * WORLD_SCALE;
+          const sideWall = new THREE.Mesh(new THREE.BoxGeometry(sideStandW, sideStandH, sideStandD), standMat);
+          sideWall.position.set(sx, sideStandH * 0.5, sz);
+          sideWall.castShadow = true;
+          sideWall.receiveShadow = true;
+          group.add(sideWall);
+
+          const sideTrim = new THREE.Mesh(new THREE.BoxGeometry(sideStandW + 0.5, 0.45 * WORLD_SCALE, sideStandD + 0.5), trimMat);
+          sideTrim.position.set(sx, sideStandH + 0.25 * WORLD_SCALE, sz);
+          group.add(sideTrim);
+
+          registerBoxCollider(z.x + sx, z.z + sz, sideStandW, sideStandD, 0.8);
+        });
+
+        const towerMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.5 });
+        const lampMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfef08a, emissiveIntensity: 0.5 });
+        [-1, 1].forEach((dir) => {
+          const tx = dir * 7.2 * WORLD_SCALE;
+          const tz = -7.4 * WORLD_SCALE;
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 9.5 * WORLD_SCALE, 8), towerMat);
+          pole.position.set(tx, 4.75 * WORLD_SCALE, tz);
+          pole.castShadow = true;
+          group.add(pole);
+
+          const lampBank = new THREE.Mesh(new THREE.BoxGeometry(2.6 * WORLD_SCALE, 1.1 * WORLD_SCALE, 0.6 * WORLD_SCALE), lampMat);
+          lampBank.position.set(tx, 9.6 * WORLD_SCALE, tz + 0.4 * WORLD_SCALE);
+          group.add(lampBank);
+        });
+      } else if (z.id === 'golf') {
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 4.5 * WORLD_SCALE, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        );
+        pole.position.set(0, 2.25 * WORLD_SCALE, 0);
+        pole.castShadow = true;
+        group.add(pole);
+
+        const flag = new THREE.Mesh(
+          new THREE.BoxGeometry(1.8 * WORLD_SCALE, 1.0 * WORLD_SCALE, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0xef4444 })
+        );
+        flag.position.set(0.9 * WORLD_SCALE, 3.9 * WORLD_SCALE, 0);
+        flag.castShadow = true;
+        group.add(flag);
+      } else if (z.id === 'tennis') {
+        const net = new THREE.Mesh(
+          new THREE.BoxGeometry(8 * WORLD_SCALE, 1.2 * WORLD_SCALE, 0.22),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, wireframe: true })
+        );
+        net.position.set(0, 0.7 * WORLD_SCALE, 0);
+        group.add(net);
+      } else if (z.id === 'boxing') {
+        const ringFloor = new THREE.Mesh(
+          new THREE.BoxGeometry(7.5 * WORLD_SCALE, 0.6 * WORLD_SCALE, 7.5 * WORLD_SCALE),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        ringFloor.position.y = 0.3 * WORLD_SCALE;
+        ringFloor.castShadow = true;
+        ringFloor.receiveShadow = true;
+        group.add(ringFloor);
+
+        [[-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5], [3.5, 3.5]].forEach(([px, pz]) => {
+          const post = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.28, 2.2 * WORLD_SCALE, 10),
+            new THREE.MeshStandardMaterial({ color: 0xef4444 })
+          );
+          post.position.set(px * WORLD_SCALE, 1.4 * WORLD_SCALE, pz * WORLD_SCALE);
+          post.castShadow = true;
+          group.add(post);
+        });
+      }
+
+      const sign = makeTextSign(z.name, '#' + z.color.toString(16).padStart(6, '0'));
+      sign.position.set(0, 7.2 * WORLD_SCALE, 0);
+      group.add(sign);
+
+      const totalDist = Math.hypot(z.x, z.z);
+      const ux = z.x / totalDist;
+      const uz = z.z / totalDist;
+      const startDist = plazaRadius * 0.75;
+      const endDist = Math.max(startDist + 2, totalDist - z.radius * 0.75);
+      const pathLen = endDist - startDist;
+      const midDist = (startDist + endDist) * 0.5;
+      const pathWidth = 3.2 * WORLD_SCALE;
+
+      const path = new THREE.Mesh(
+        new THREE.BoxGeometry(pathWidth, 0.1, pathLen),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.85 })
+      );
+      path.position.set(ux * midDist, 0.03, uz * midDist);
+      path.rotation.y = Math.atan2(z.x, z.z);
+      path.receiveShadow = true;
+      scene.add(path);
+
+      pathSegments.push({
+        ax: ux * startDist,
+        az: uz * startDist,
+        bx: ux * endDist,
+        bz: uz * endDist,
+        halfClearance: pathWidth * 0.5 + 1.4
+      });
+
+      scene.add(group);
+      zoneMeshes.push({ ...z, ring, sign });
+    }
+
+    function distToSegmentSq(px, pz, ax, az, bx, bz) {
+      const abx = bx - ax;
+      const abz = bz - az;
+      const lenSq = abx * abx + abz * abz;
+      if (lenSq === 0) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+      const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+      const cx = ax + abx * t;
+      const cz = az + abz * t;
+      return (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
+    }
+
+    function isClearForGrass(x, z) {
+      if (Math.hypot(x, z) < plazaRadius + 1.5) return false;
+
+      for (const box of solidBoxes) {
+        if (x > box.minX - 2 && x < box.maxX + 2 && z > box.minZ - 2 && z < box.maxZ + 2) {
+          return false;
+        }
+      }
+
+      for (const zc of sportZones) {
+        if (Math.hypot(x - zc.x, z - zc.z) < zc.radius + 1.8) return false;
+      }
+
+      for (const seg of pathSegments) {
+        const dSq = distToSegmentSq(x, z, seg.ax, seg.az, seg.bx, seg.bz);
+        if (dSq < seg.halfClearance * seg.halfClearance) return false;
+      }
+
+      return true;
+    }
+
+    const bladeCountPerTuft = 5;
+    const maxTufts = 560;
+    const bladeGeo = new THREE.ConeGeometry(0.26, 1.45, 4);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.82 });
+    const grassInstanced = new THREE.InstancedMesh(bladeGeo, bladeMat, maxTufts * bladeCountPerTuft);
+    grassInstanced.receiveShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const colorHelper = new THREE.Color();
+    let instanceIdx = 0;
+    let attempts = 0;
+    const tuftSpreadRadius = PLAY_RADIUS * 1.45;
+
+    while (instanceIdx < maxTufts * bladeCountPerTuft && attempts < 8000) {
+      attempts++;
+      const tx = (Math.random() - 0.5) * 2 * tuftSpreadRadius;
+      const tz = (Math.random() - 0.5) * 2 * tuftSpreadRadius;
+
+      if (!isClearForGrass(tx, tz)) continue;
+
+      const s = 0.8 + Math.random() * 0.8;
+      for (let b = 0; b < bladeCountPerTuft; b++) {
+        const ba = (b / bladeCountPerTuft) * Math.PI * 2 + Math.random() * 0.25;
+        dummy.position.set(
+          tx + Math.cos(ba) * 0.24 * s,
+          0.68 * s,
+          tz + Math.sin(ba) * 0.24 * s
+        );
+        dummy.rotation.set(Math.sin(ba) * 0.25, ba, -Math.cos(ba) * 0.25);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        grassInstanced.setMatrixAt(instanceIdx, dummy.matrix);
+
+        colorHelper.setHex(b % 2 === 0 ? 0x4ade80 : 0x16a34a);
+        grassInstanced.setColorAt(instanceIdx, colorHelper);
+        instanceIdx++;
+      }
+    }
+    grassInstanced.count = instanceIdx;
+    grassInstanced.instanceMatrix.needsUpdate = true;
+    if (grassInstanced.instanceColor) grassInstanced.instanceColor.needsUpdate = true;
+    scene.add(grassInstanced);
+
+    // ==========================================
+    // 3. PLAYER (PUG_BASE64 + SKATEBOARD + RIG)
+    // ==========================================
+    const pug = {
+      x: 0,
+      z: 0,
+      mood: 'idle',
+      timer: 0,
+      bobPhase: 0
+    };
+
+    const pugRoot = new THREE.Group();
+    scene.add(pugRoot);
+    let pugMixer = null;
+    let skateboard = null;
+    let skateWheels = [];
+
+    function createSkateboard() {
+      const boardGroup = new THREE.Group();
+
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+      const gripMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+      const truckMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.3 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 });
+      const spokeMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 1.95), deckMat);
+      deck.position.y = 0.28;
+      deck.castShadow = true;
+      boardGroup.add(deck);
+
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.015, 1.85), gripMat);
+      grip.position.y = 0.325;
+      boardGroup.add(grip);
+
+      [-0.58, 0.58].forEach((tz) => {
+        const truck = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.07, 0.1), truckMat);
+        truck.position.set(0, 0.2, tz);
+        boardGroup.add(truck);
+
+        [-0.29, 0.29].forEach((wx) => {
+          const wheelPivot = new THREE.Group();
+          wheelPivot.position.set(wx, 0.11, tz);
+
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 14), wheelMat);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.castShadow = true;
+          wheelPivot.add(wheel);
+
+          const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.19, 0.03), spokeMat);
+          wheelPivot.add(stripe);
+
+          boardGroup.add(wheelPivot);
+          skateWheels.push(wheelPivot);
+        });
+      });
+
+      return boardGroup;
+    }
+
+    function createPugRig() {
+      const group = new THREE.Group();
+      const coatMat = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.78 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b211b, roughness: 0.7 });
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.68, 1.15), coatMat);
+      torso.position.set(0, 0.62, 0);
+      torso.castShadow = true;
+      group.add(torso);
+
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.07, 10, 20), collarMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 0.86, 0.42);
+      group.add(collar);
+
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.05, 0.52);
+      group.add(headGroup);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 0.68), coatMat);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.24), darkMat);
+      muzzle.position.set(0, -0.08, 0.38);
+      headGroup.add(muzzle);
+
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.1), darkMat);
+      nose.position.set(0, 0.03, 0.5);
+      headGroup.add(nose);
+
+      const eyeGeo = new THREE.SphereGeometry(0.08, 10, 10);
+      const leftEye = new THREE.Mesh(eyeGeo, darkMat);
+      leftEye.position.set(-0.2, 0.1, 0.34);
+      const rightEye = new THREE.Mesh(eyeGeo, darkMat);
+      rightEye.position.set(0.2, 0.1, 0.34);
+      headGroup.add(leftEye, rightEye);
+
+      const earGeo = new THREE.BoxGeometry(0.18, 0.24, 0.22);
+      const leftEar = new THREE.Mesh(earGeo, darkMat);
+      leftEar.position.set(-0.34, 0.32, 0.04);
+      leftEar.rotation.z = 0.35;
+      const rightEar = new THREE.Mesh(earGeo, darkMat);
+      rightEar.position.set(0.34, 0.32, 0.04);
+      rightEar.rotation.z = -0.35;
+      headGroup.add(leftEar, rightEar);
+
+      const tail = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.06, 8, 16), darkMat);
+      tail.position.set(0, 0.85, -0.62);
+      tail.rotation.y = Math.PI / 2;
+      group.add(tail);
+
+      const legGeo = new THREE.BoxGeometry(0.2, 0.36, 0.2);
+      const legs = [
+        [-0.28, 0.18, 0.38],
+        [0.28, 0.18, 0.38],
+        [-0.28, 0.18, -0.38],
+        [0.28, 0.18, -0.38]
+      ].map(([lx, ly, lz]) => {
+        const leg = new THREE.Mesh(legGeo, coatMat);
+        leg.position.set(lx, ly, lz);
+        leg.castShadow = true;
+        group.add(leg);
+        return leg;
+      });
+
+      return { mesh: group, legs, tail, headGroup };
+    }
+
+    const pugRig = createPugRig();
+    pugRoot.add(pugRig.mesh);
+
+    function base64ToArrayBuffer(b64) {
+      const clean = b64.includes(',') ? b64.split(',')[1] : b64;
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes.buffer;
+    }
+
+    if (typeof PUG_BASE64 === 'string' && PUG_BASE64.length > 0 && typeof THREE.GLTFLoader === 'function') {
+      try {
+        const gltfLoader = new THREE.GLTFLoader();
+        const buffer = base64ToArrayBuffer(PUG_BASE64);
+        gltfLoader.parse(
+          buffer,
+          '',
+          (gltf) => {
+            pugRoot.remove(pugRig.mesh);
+            const model = gltf.scene;
+
+            model.scale.set(1.2, 1.2, 1.2);
+            model.updateMatrixWorld(true);
+
+            const box = new THREE.Box3().setFromObject(model);
+            if (!box.isEmpty()) {
+              model.position.y -= box.min.y;
+            }
+
+            const deckLift = 0.32;
+            model.position.y += deckLift;
+            model.position.z += 0.22;
+
+            skateboard = createSkateboard();
+            pugRoot.add(skateboard);
+
+            model.traverse((obj) => {
+              if (obj.isMesh) {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+              }
+            });
+
+            pugRoot.add(model);
+            if (gltf.animations && gltf.animations.length > 0) {
+              pugMixer = new THREE.AnimationMixer(model);
+              pugMixer.clipAction(gltf.animations[0]).play();
+            }
+          },
+          (err) => console.warn('PUG_BASE64 parse failed, keeping rig fallback:', err)
+        );
+      } catch (err) {
+        console.warn('PUG_BASE64 decode failed, keeping rig fallback:', err);
+      }
+    }
+
+    function resolveSolidCollisions(pos) {
+      for (const box of solidBoxes) {
+        if (pos.x > box.minX && pos.x < box.maxX && pos.z > box.minZ && pos.z < box.maxZ) {
+          const penLeft = pos.x - box.minX;
+          const penRight = box.maxX - pos.x;
+          const penTop = pos.z - box.minZ;
+          const penBottom = box.maxZ - pos.z;
+          const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+          if (minPen === penLeft) pos.x = box.minX;
+          else if (minPen === penRight) pos.x = box.maxX;
+          else if (minPen === penTop) pos.z = box.minZ;
+          else pos.z = box.maxZ;
+        }
+      }
+    }
+
+    // ==========================================
+    // 4. KEYBOARD INPUT (SHARED `window.ds` FROM dualsense.js)
+    // ==========================================
+    const padState = window.ds || {
+      stickX: 0,
+      stickY: 0,
+      rightStickX: 0,
+      rightStickY: 0,
+      dpadX: 0,
+      dpadY: 0,
+      cross: false
+    };
+
+    const input = { enter: false };
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.key === ' ' || e.key === 'Enter') input.enter = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+      if (e.key === ' ' || e.key === 'Enter') input.enter = false;
+    });
+
+    // ==========================================
+    // 5. MAIN LOOP, MOVEMENT & PORTAL LOGIC
+    // ==========================================
+    const promptEl = document.getElementById('portalPrompt');
+    const clock = new THREE.Clock();
+    const desiredCam = new THREE.Vector3();
+    const lookTarget = new THREE.Vector3();
+    let activeZone = null;
+    let camYaw = 0;
+    let camPitch = 0.45;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (typeof THREE === 'undefined') return;
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      if (pugMixer) pugMixer.update(dt);
+
+      const camTurn = padState.rightStickX + (keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0);
+      if (Math.abs(camTurn) > 0.05) {
+        camYaw -= camTurn * 2.2 * dt;
+      }
+
+      const camTilt = padState.rightStickY + (keys['r'] ? -1 : 0) + (keys['f'] ? 1 : 0);
+      if (Math.abs(camTilt) > 0.05) {
+        camPitch = Math.max(0.12, Math.min(1.15, camPitch + camTilt * 1.4 * dt));
+      }
+
+      const rawX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + padState.stickX + padState.dpadX;
+      const rawZ = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + padState.stickY + padState.dpadY;
+
+      const len = Math.hypot(rawX, rawZ);
+      let norm = 0;
+      let mx = 0;
+      let mz = 0;
+      let movedDist = 0;
+
+      if (len > 0.05) {
+        norm = Math.min(1, len);
+        const nx = (rawX / len) * norm;
+        const nz = (rawZ / len) * norm;
+
+        const cosY = Math.cos(camYaw);
+        const sinY = Math.sin(camYaw);
+        mx = nx * cosY + nz * sinY;
+        mz = -nx * sinY + nz * cosY;
+
+        const prevX = pugRoot.position.x;
+        const prevZ = pugRoot.position.z;
+        const speed = 15 * Math.sqrt(WORLD_SCALE);
+        pugRoot.position.x += mx * speed * dt;
+        pugRoot.position.z += mz * speed * dt;
+
+        resolveSolidCollisions(pugRoot.position);
+
+        const distFromCenter = Math.hypot(pugRoot.position.x, pugRoot.position.z);
+        if (distFromCenter > PLAY_RADIUS) {
+          const clamp = PLAY_RADIUS / distFromCenter;
+          pugRoot.position.x *= clamp;
+          pugRoot.position.z *= clamp;
+        }
+
+        movedDist = Math.hypot(pugRoot.position.x - prevX, pugRoot.position.z - prevZ);
+        pugRoot.rotation.y = Math.atan2(mx, mz);
+      }
+
+      pug.x = pugRoot.position.x;
+      pug.z = pugRoot.position.z;
+      if (pug.timer > 0) {
+        pug.timer--;
+        if (pug.timer === 0) pug.mood = 'idle';
+      }
+
+      if (len > 0.05 || pug.mood === 'happy') {
+        const stepSpeed = pug.mood === 'happy' ? 22 : 14;
+        pug.bobPhase += dt * stepSpeed;
+        pugRoot.position.y = Math.abs(Math.sin(pug.bobPhase)) * (pug.mood === 'happy' ? 0.35 : 0.12);
+
+        if (skateboard) {
+          skateboard.rotation.z = -rawX * 0.22;
+          skateboard.rotation.x = rawZ * 0.1;
+          const wheelAngleDelta = movedDist > 0 ? movedDist / 0.1 : dt * 10;
+          for (let i = 0; i < skateWheels.length; i++) {
+            skateWheels[i].rotation.x += wheelAngleDelta;
+          }
+        }
+
+        if (pugRig.mesh.parent) {
+          pugRig.legs[0].rotation.x = Math.sin(pug.bobPhase) * 0.6;
+          pugRig.legs[1].rotation.x = -Math.sin(pug.bobPhase) * 0.6;
+          pugRig.legs[2].rotation.x = -Math.sin(pug.bobPhase) * 0.6;
+          pugRig.legs[3].rotation.x = Math.sin(pug.bobPhase) * 0.6;
+          pugRig.tail.rotation.z = Math.sin(pug.bobPhase * 1.4) * 0.35;
+        }
+      } else {
+        pugRoot.position.y *= 0.8;
+        if (skateboard) {
+          skateboard.rotation.z *= 0.85;
+          skateboard.rotation.x *= 0.85;
+        }
+        if (pugRig.mesh.parent) {
+          pugRig.legs.forEach((leg) => { leg.rotation.x *= 0.8; });
+          pugRig.tail.rotation.z = Math.sin(t * 4) * 0.15;
+        }
+      }
+
+      const camRadius = 15.5 * Math.sqrt(WORLD_SCALE);
+      const horizDist = Math.cos(camPitch) * camRadius;
+      const vertHeight = Math.sin(camPitch) * camRadius;
+      desiredCam.set(
+        pugRoot.position.x + Math.sin(camYaw) * horizDist,
+        pugRoot.position.y + vertHeight,
+        pugRoot.position.z + Math.cos(camYaw) * horizDist
+      );
+      camera.position.lerp(desiredCam, 0.08);
+
+      lookTarget.set(pugRoot.position.x, pugRoot.position.y + 1.2, pugRoot.position.z - 1.5);
+      camera.lookAt(lookTarget);
+
+      activeZone = null;
+      for (let i = 0; i < zoneMeshes.length; i++) {
+        const z = zoneMeshes[i];
+        z.ring.position.y = 0.24 + Math.sin(t * 3 + z.x) * 0.14;
+        z.sign.lookAt(camera.position);
+        const dx = pugRoot.position.x - z.x;
+        const dz = pugRoot.position.z - z.z;
+        if (dx * dx + dz * dz < z.radius * z.radius) {
+          activeZone = z;
+        }
+      }
+
+      if (activeZone) {
+        promptEl.innerHTML = `Enter <span>${activeZone.name}</span> — Press <b>Space / Enter / X</b>`;
+        promptEl.classList.add('show');
+        if (input.enter || padState.cross) {
+          window.location.href = activeZone.url;
+        }
+      } else {
+        promptEl.classList.remove('show');
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
