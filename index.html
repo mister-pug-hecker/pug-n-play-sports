@@ -13,15 +13,46 @@
 
     .hud-top {
       position: fixed; top: 14px; left: 14px; right: 14px;
-      display: flex; justify-content: space-between; align-items: center;
-      pointer-events: none;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 10px; flex-wrap: wrap;
     }
     .title-pill {
       background: rgba(255,255,255,0.92); padding: 10px 18px; border-radius: 999px;
       font-weight: 800; color: #0f172a; box-shadow: 0 4px 14px rgba(0,0,0,0.12);
     }
+    .hud-right {
+      pointer-events: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+    }
+    .top-buttons {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end;
+    }
+    .skin-toggle-btn {
+      cursor: pointer; border: none;
+      background: rgba(255,255,255,0.94); color: #0f172a; font-weight: 800;
+      padding: 10px 15px; border-radius: 999px; font-size: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    }
+    .skin-toggle-btn.open {
+      background: #0f172a; color: #fde047;
+    }
+    .skin-row {
+      display: none; flex-direction: row; flex-wrap: nowrap; gap: 6px;
+      align-items: center; overflow-x: auto; max-width: calc(100vw - 28px);
+      background: rgba(255,255,255,0.94); padding: 7px 12px; border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.14);
+      font-size: 12px; font-weight: 800; color: #0f172a;
+    }
+    .skin-row.open {
+      display: flex;
+    }
+    .skin-btn {
+      border: none; border-radius: 999px; padding: 5px 10px;
+      font-weight: 800; font-size: 11px; cursor: pointer;
+      background: #e2e8f0; color: #0f172a; white-space: nowrap; flex-shrink: 0;
+    }
+    .skin-btn.active { background: #0f172a; color: #fde047; }
     .conn-btn {
-      pointer-events: auto; cursor: pointer; border: none;
+      cursor: pointer; border: none;
       background: #16a34a; color: #fff; font-weight: 700;
       padding: 10px 16px; border-radius: 999px;
       box-shadow: 0 4px 14px rgba(0,0,0,0.15);
@@ -33,6 +64,7 @@
       font-weight: 700; font-size: 16px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.25);
       opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 10;
     }
     .portal-prompt.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
     .portal-prompt span { color: #fde047; }
@@ -40,17 +72,34 @@
       position: fixed; bottom: 14px; left: 14px;
       background: rgba(255,255,255,0.82); padding: 8px 12px; border-radius: 10px;
       font-size: 12px; color: #334155; font-weight: 600;
+      z-index: 10;
     }
   </style>
 </head>
 <body>
   <div class="hud-top">
     <div class="title-pill">🐾 Pug N Play Sports Island</div>
-    <button class="conn-btn" id="connectBtn">Connect PS5 Controller</button>
+    <div class="hud-right">
+      <div class="top-buttons">
+        <button class="skin-toggle-btn" id="skinToggleBtn" type="button">Skin: Classic ▾</button>
+        <button class="conn-btn" id="connectBtn">Connect PS5 Controller</button>
+      </div>
+      <div class="skin-row" id="skinRow">
+        <button class="skin-btn" data-skin="pug">Classic</button>
+        <button class="skin-btn" data-skin="bluepug">Blue</button>
+        <button class="skin-btn" data-skin="greenpug">Green</button>
+        <button class="skin-btn" data-skin="orangepug">Orange</button>
+        <button class="skin-btn" data-skin="pinkpug">Pink</button>
+        <button class="skin-btn" data-skin="purplepug">Purple</button>
+        <button class="skin-btn" data-skin="redpug">Red</button>
+        <button class="skin-btn" data-skin="tealpug">Teal</button>
+        <button class="skin-btn" data-skin="yellowpug">Yellow</button>
+      </div>
+    </div>
   </div>
 
   <div class="controls-hint">
-    Move: <b>WASD / Arrows / Left Stick</b> &nbsp;•&nbsp; Camera: <b>Right Stick / Q, E, R, F</b> &nbsp;•&nbsp; Enter Sport: <b>Space / Enter / X</b>
+    Move: <b>WASD / Arrows / Left Stick</b> &nbsp;•&nbsp; Camera: <b>Right Stick / Q, E, R, F</b> &nbsp;•&nbsp; Next Skin: <b>△</b> &nbsp;•&nbsp; Enter Sport: <b>Space / Enter / X</b>
   </div>
 
   <div class="portal-prompt" id="portalPrompt">
@@ -496,8 +545,21 @@
     scene.add(grassInstanced);
 
     // ==========================================
-    // 3. PLAYER (PUG_BASE64 + SKATEBOARD + RIG)
+    // 3. PLAYER (SKIN PICKER + SKATEBOARD + RIG)
     // ==========================================
+    const SKIN_ORDER = ['pug', 'bluepug', 'greenpug', 'orangepug', 'pinkpug', 'purplepug', 'redpug', 'tealpug', 'yellowpug'];
+    const SKIN_LABELS = {
+      pug: 'Classic',
+      bluepug: 'Blue',
+      greenpug: 'Green',
+      orangepug: 'Orange',
+      pinkpug: 'Pink',
+      purplepug: 'Purple',
+      redpug: 'Red',
+      tealpug: 'Teal',
+      yellowpug: 'Yellow'
+    };
+
     const pug = {
       x: 0,
       z: 0,
@@ -638,51 +700,133 @@
       return bytes.buffer;
     }
 
-    if (typeof PUG_BASE64 === 'string' && PUG_BASE64.length > 0 && typeof THREE.GLTFLoader === 'function') {
-      try {
-        const gltfLoader = new THREE.GLTFLoader();
-        const buffer = base64ToArrayBuffer(PUG_BASE64);
-        gltfLoader.parse(
-          buffer,
-          '',
-          (gltf) => {
-            pugRoot.remove(pugRig.mesh);
-            const model = gltf.scene;
+    function loadSelectedPugIntoHub() {
+      if (typeof THREE.GLTFLoader !== 'function') return;
+      const selectedSkin = localStorage.getItem('pugSkin') || 'pug';
+      window.PUG_SKINS = window.PUG_SKINS || {};
 
-            model.scale.set(1.2, 1.2, 1.2);
-            model.updateMatrixWorld(true);
+      const mountGlbBase64 = (b64) => {
+        if (!b64) return;
+        try {
+          const gltfLoader = new THREE.GLTFLoader();
+          const buffer = base64ToArrayBuffer(b64);
+          gltfLoader.parse(
+            buffer,
+            '',
+            (gltf) => {
+              const existingModel = pugRoot.children.find((ch) => ch !== pugRig.mesh && ch !== skateboard);
+              if (existingModel) pugRoot.remove(existingModel);
+              if (pugRig.mesh.parent) pugRoot.remove(pugRig.mesh);
 
-            const box = new THREE.Box3().setFromObject(model);
-            if (!box.isEmpty()) {
-              model.position.y -= box.min.y;
-            }
+              const model = gltf.scene;
+              model.scale.set(1.2, 1.2, 1.2);
+              model.updateMatrixWorld(true);
 
-            const deckLift = 0.32;
-            model.position.y += deckLift;
-            model.position.z += 0.22;
-
-            skateboard = createSkateboard();
-            pugRoot.add(skateboard);
-
-            model.traverse((obj) => {
-              if (obj.isMesh) {
-                obj.castShadow = true;
-                obj.receiveShadow = true;
+              const box = new THREE.Box3().setFromObject(model);
+              if (!box.isEmpty()) {
+                model.position.y -= box.min.y;
               }
-            });
 
-            pugRoot.add(model);
-            if (gltf.animations && gltf.animations.length > 0) {
-              pugMixer = new THREE.AnimationMixer(model);
-              pugMixer.clipAction(gltf.animations[0]).play();
-            }
-          },
-          (err) => console.warn('PUG_BASE64 parse failed, keeping rig fallback:', err)
-        );
-      } catch (err) {
-        console.warn('PUG_BASE64 decode failed, keeping rig fallback:', err);
+              const deckLift = 0.32;
+              model.position.y += deckLift;
+              model.position.z += 0.22;
+
+              if (!skateboard) {
+                skateWheels = [];
+                skateboard = createSkateboard();
+                pugRoot.add(skateboard);
+              }
+
+              model.traverse((obj) => {
+                if (obj.isMesh) {
+                  obj.castShadow = true;
+                  obj.receiveShadow = true;
+                  if (selectedSkin === 'pinkpug' && obj.material && !obj.material.map) {
+                    obj.material = obj.material.clone();
+                    obj.material.color.setHex(0xf472b6);
+                  }
+                }
+              });
+
+              pugRoot.add(model);
+              pugMixer = null;
+              if (gltf.animations && gltf.animations.length > 0) {
+                pugMixer = new THREE.AnimationMixer(model);
+                pugMixer.clipAction(gltf.animations[0]).play();
+              }
+            },
+            (err) => console.warn('Skin GLB parse failed, keeping rig fallback:', err)
+          );
+        } catch (err) {
+          console.warn('Skin GLB decode failed, keeping rig fallback:', err);
+        }
+      };
+
+      if (window.PUG_SKINS[selectedSkin]) {
+        mountGlbBase64(window.PUG_SKINS[selectedSkin]);
+      } else {
+        const script = document.createElement('script');
+        script.src = `./assets/models/${selectedSkin}.js`;
+        script.onload = () => {
+          if (window.PUG_SKINS[selectedSkin]) {
+            mountGlbBase64(window.PUG_SKINS[selectedSkin]);
+          } else if (typeof PUG_BASE64 === 'string' && PUG_BASE64.length > 0) {
+            mountGlbBase64(PUG_BASE64);
+          }
+        };
+        script.onerror = () => {
+          if (typeof PUG_BASE64 === 'string' && PUG_BASE64.length > 0) {
+            mountGlbBase64(PUG_BASE64);
+          }
+        };
+        document.head.appendChild(script);
       }
     }
+
+    const SKIN_KEY = 'pugSkin';
+    const skinToggleBtn = document.getElementById('skinToggleBtn');
+    const skinRow = document.getElementById('skinRow');
+    const skinButtons = document.querySelectorAll('.skin-btn');
+    let skinMenuOpen = false;
+
+    function setSkinMenuOpen(open) {
+      skinMenuOpen = Boolean(open);
+      skinRow.classList.toggle('open', skinMenuOpen);
+      skinToggleBtn.classList.toggle('open', skinMenuOpen);
+    }
+
+    function applySkinSelection(name) {
+      const skin = SKIN_LABELS[name] ? name : 'pug';
+      localStorage.setItem(SKIN_KEY, skin);
+      skinToggleBtn.textContent = `Skin: ${SKIN_LABELS[skin]} ${skinMenuOpen ? '▴' : '▾'}`;
+      skinButtons.forEach((b) => b.classList.toggle('active', b.dataset.skin === skin));
+      loadSelectedPugIntoHub();
+    }
+
+    function cycleNextSkin() {
+      const current = localStorage.getItem(SKIN_KEY) || 'pug';
+      const idx = SKIN_ORDER.indexOf(current);
+      const next = SKIN_ORDER[(idx + 1) % SKIN_ORDER.length];
+      applySkinSelection(next);
+    }
+
+    skinToggleBtn.addEventListener('click', () => {
+      setSkinMenuOpen(!skinMenuOpen);
+      const current = localStorage.getItem(SKIN_KEY) || 'pug';
+      skinToggleBtn.textContent = `Skin: ${SKIN_LABELS[current]} ${skinMenuOpen ? '▴' : '▾'}`;
+    });
+
+    skinButtons.forEach((b) => {
+      b.addEventListener('click', () => {
+        applySkinSelection(b.dataset.skin);
+      });
+    });
+
+    window.addEventListener('dualsense:button', (e) => {
+      if (e.detail?.button === 'triangle') cycleNextSkin();
+    });
+
+    applySkinSelection(localStorage.getItem(SKIN_KEY) || 'pug');
 
     function resolveSolidCollisions(pos) {
       for (const box of solidBoxes) {
@@ -702,7 +846,7 @@
     }
 
     // ==========================================
-    // 4. KEYBOARD INPUT (SHARED `window.ds` FROM dualsense.js)
+    // 4. KEYBOARD & GAMEPAD INPUT
     // ==========================================
     const padState = window.ds || {
       stickX: 0,
@@ -713,6 +857,39 @@
       dpadY: 0,
       cross: false
     };
+
+    let triangleWasPressed = false;
+    let triangleCooldown = 0;
+
+    function pollGamepad(dt) {
+      if (triangleCooldown > 0) triangleCooldown = Math.max(0, triangleCooldown - dt);
+
+      const ds = window.ds;
+      let triPressed = false;
+
+      if (ds) {
+        triPressed = Boolean(ds.triangle || ds.buttons?.[3]?.pressed);
+      }
+
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const gp = pads && (pads[0] || pads[1] || pads[2] || pads[3]);
+      if (gp) {
+        if (!ds) {
+          padState.stickX = Math.abs(gp.axes[0] || 0) > 0.15 ? gp.axes[0] : 0;
+          padState.stickY = Math.abs(gp.axes[1] || 0) > 0.15 ? gp.axes[1] : 0;
+          padState.rightStickX = Math.abs(gp.axes[2] || 0) > 0.15 ? gp.axes[2] : 0;
+          padState.rightStickY = Math.abs(gp.axes[3] || 0) > 0.15 ? gp.axes[3] : 0;
+          padState.cross = Boolean(gp.buttons[0]?.pressed);
+        }
+        triPressed = triPressed || Boolean(gp.buttons[3]?.pressed);
+      }
+
+      if (triPressed && !triangleWasPressed && triangleCooldown === 0) {
+        cycleNextSkin();
+        triangleCooldown = 0.25;
+      }
+      triangleWasPressed = triPressed;
+    }
 
     const input = { enter: false };
     const keys = {};
@@ -726,7 +903,7 @@
     });
 
     // ==========================================
-    // 5. MAIN LOOP, MOVEMENT & PORTAL LOGIC
+    // 5. MAIN LOOP, MOVEMENT, AUTO-ZOOM & PORTALS
     // ==========================================
     const promptEl = document.getElementById('portalPrompt');
     const clock = new THREE.Clock();
@@ -736,34 +913,40 @@
     let camYaw = 0;
     let camPitch = 0.45;
 
+    const MOVE_CAM_RADIUS = 8.5 * Math.sqrt(WORLD_SCALE);
+    const IDLE_CAM_RADIUS = 4.2 * Math.sqrt(WORLD_SCALE);
+    let currentCamRadius = IDLE_CAM_RADIUS;
+
     function animate() {
       requestAnimationFrame(animate);
       if (typeof THREE === 'undefined') return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
 
+      pollGamepad(dt);
       if (pugMixer) pugMixer.update(dt);
 
-      const camTurn = padState.rightStickX + (keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0);
+      const camTurn = (padState.rightStickX || 0) + (keys['e'] ? 1 : 0) - (keys['q'] ? 1 : 0);
       if (Math.abs(camTurn) > 0.05) {
         camYaw -= camTurn * 2.2 * dt;
       }
 
-      const camTilt = padState.rightStickY + (keys['r'] ? -1 : 0) + (keys['f'] ? 1 : 0);
+      const camTilt = (padState.rightStickY || 0) + (keys['r'] ? -1 : 0) + (keys['f'] ? 1 : 0);
       if (Math.abs(camTilt) > 0.05) {
         camPitch = Math.max(0.12, Math.min(1.15, camPitch + camTilt * 1.4 * dt));
       }
 
-      const rawX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + padState.stickX + padState.dpadX;
-      const rawZ = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + padState.stickY + padState.dpadY;
+      const rawX = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0) + (padState.stickX || 0) + (padState.dpadX || 0);
+      const rawZ = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0) + (padState.stickY || 0) + (padState.dpadY || 0);
 
       const len = Math.hypot(rawX, rawZ);
+      const isMoving = len > 0.05;
       let norm = 0;
       let mx = 0;
       let mz = 0;
       let movedDist = 0;
 
-      if (len > 0.05) {
+      if (isMoving) {
         norm = Math.min(1, len);
         const nx = (rawX / len) * norm;
         const nz = (rawZ / len) * norm;
@@ -799,7 +982,7 @@
         if (pug.timer === 0) pug.mood = 'idle';
       }
 
-      if (len > 0.05 || pug.mood === 'happy') {
+      if (isMoving || pug.mood === 'happy') {
         const stepSpeed = pug.mood === 'happy' ? 22 : 14;
         pug.bobPhase += dt * stepSpeed;
         pugRoot.position.y = Math.abs(Math.sin(pug.bobPhase)) * (pug.mood === 'happy' ? 0.35 : 0.12);
@@ -832,17 +1015,20 @@
         }
       }
 
-      const camRadius = 15.5 * Math.sqrt(WORLD_SCALE);
-      const horizDist = Math.cos(camPitch) * camRadius;
-      const vertHeight = Math.sin(camPitch) * camRadius;
+      const targetCamRadius = isMoving ? MOVE_CAM_RADIUS : IDLE_CAM_RADIUS;
+      currentCamRadius += (targetCamRadius - currentCamRadius) * Math.min(1, dt * 4.5);
+
+      const horizDist = Math.cos(camPitch) * currentCamRadius;
+      const vertHeight = Math.sin(camPitch) * currentCamRadius;
       desiredCam.set(
         pugRoot.position.x + Math.sin(camYaw) * horizDist,
         pugRoot.position.y + vertHeight,
         pugRoot.position.z + Math.cos(camYaw) * horizDist
       );
+
       camera.position.lerp(desiredCam, 0.08);
 
-      lookTarget.set(pugRoot.position.x, pugRoot.position.y + 1.2, pugRoot.position.z - 1.5);
+      lookTarget.set(pugRoot.position.x, pugRoot.position.y + 0.9, pugRoot.position.z - 0.8);
       camera.lookAt(lookTarget);
 
       activeZone = null;

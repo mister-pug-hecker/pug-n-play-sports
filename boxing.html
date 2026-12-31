@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pug N Play Sports — 3D Boxing</title>
+  <script src="./pug-base64.js"></script>
+  <script src="./dualsense.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #ffffff;
+      user-select: none;
+    }
+    canvas { display: block; }
+
+    .hud-top {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .panel {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px 12px;
+      border-radius: 999px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .btn, .link-btn {
+      border: none;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+    }
+    .conn-btn { background: #16a34a; color: #ffffff; }
+    .cam-btn { background: #0284c7; color: #ffffff; }
+    .link-btn { background: #334155; color: #ffffff; }
+
+    .fight-bars {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, calc(100vw - 24px));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .bar-wrap {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.82);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-radius: 12px;
+      padding: 6px 10px;
+    }
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 4px;
+      letter-spacing: 0.04em;
+    }
+    .bar-track {
+      height: 12px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.12s ease;
+    }
+    #playerHpFill { background: linear-gradient(90deg, #22c55e, #86efac); }
+    #oppHpFill { background: linear-gradient(90deg, #ef4444, #fb923c); }
+    #playerStamFill { background: linear-gradient(90deg, #38bdf8, #93c5fd); height: 6px; margin-top: 4px; }
+
+    .round-clock {
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid #fde047;
+      border-radius: 12px;
+      padding: 6px 14px;
+      text-align: center;
+      min-width: 96px;
+    }
+    .round-clock small { display: block; font-size: 10px; color: #fde047; font-weight: 800; }
+    .round-clock strong { font-size: 20px; font-weight: 900; }
+
+    .callout {
+      position: fixed;
+      top: 32%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.9);
+      font-size: 46px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 20;
+      text-align: center;
+    }
+    .callout.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    .action-overlay {
+      position: fixed;
+      bottom: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+    }
+    .start-btn {
+      background: #ef4444;
+      color: #ffffff;
+      border: 2px solid #fde047;
+      border-radius: 999px;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .controls-hint {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: #e2e8f0;
+      font-weight: 600;
+      z-index: 10;
+      white-space: nowrap;
+    }
+
+    #errBanner {
+      display: none;
+      position: fixed;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #7f1d1d;
+      color: #fecaca;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      z-index: 50;
+      max-width: 80vw;
+    }
+  </style>
+</head>
+<body>
+  <div id="errBanner"></div>
+
+  <div class="hud-top">
+    <div class="panel">
+      <span>🥊 Pug Sports Boxing</span>
+      <span id="viewBadge" style="color:#fde047;">WIDE INTRO</span>
+    </div>
+    <div class="panel">
+      <button class="btn conn-btn" id="connectBtn">Connect PS5 Controller</button>
+      <button class="btn cam-btn" id="toggleViewBtn">Preview Wide Shot (V / △)</button>
+      <a class="link-btn" href="./index.html">Island Hub</a>
+    </div>
+  </div>
+
+  <div class="fight-bars">
+    <div class="bar-wrap">
+      <div class="bar-label">
+        <span>YOUR PUG</span>
+        <span id="playerHpText">100</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" id="playerHpFill"></div></div>
+      <div class="bar-track" style="height:6px; margin-top:4px;"><div class="bar-fill" id="playerStamFill"></div></div>
+    </div>
+
+    <div class="round-clock">
+      <small id="roundLabel">ROUND 1</small>
+      <strong id="clockText">1:30</strong>
+    </div>
+
+    <div class="bar-wrap">
+      <div class="bar-label">
+        <span id="oppHpText">100</span>
+        <span>OPPONENT</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" id="oppHpFill"></div></div>
+    </div>
+  </div>
+
+  <div class="callout" id="callout">FIGHT!</div>
+
+  <div class="action-overlay" id="actionOverlay">
+    <button class="start-btn" id="startBtn">START MATCH</button>
+  </div>
+
+  <div class="controls-hint">
+    PS5: <b>Swing / □ / R1</b> (Punch) • <b>L2 / ✕</b> (Guard) • <b>Stick / D-Pad L/R</b> (Dodge) • <b>△</b> (Wide Cam) &nbsp;|&nbsp;
+    Keys: <b>J/Z</b> (L) • <b>K/X</b> (R) • <b>W/S/Space</b> (Guard) • <b>A/D</b> (Dodge) • <b>V</b> (Cam)
+  </div>
+
+  <script src="./libs/three/build/three.min.js"></script>
+  <script src="./libs/three/build/GLTFLoader.js"></script>
+  <script>
+    function showError(msg) {
+      const el = document.getElementById('errBanner');
+      if (el) {
+        el.style.display = 'block';
+        el.textContent = 'Boxing Error: ' + msg;
+      }
+      console.error(msg);
+    }
+    window.addEventListener('error', (e) => showError(e.message || String(e)));
+
+    // ==========================================
+    // 1. SCENE, CAMERA & ARENA LIGHTING
+    // ==========================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+    scene.fog = new THREE.FogExp2(0x0b1120, 0.014);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.08, 120);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.85));
+
+    const ringLight = new THREE.SpotLight(0xfffbeb, 2.2, 60, Math.PI * 0.42, 0.35, 1.1);
+    ringLight.position.set(0, 14, 2);
+    ringLight.castShadow = true;
+    ringLight.shadow.mapSize.set(1024, 1024);
+    scene.add(ringLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-10, 8, -12);
+    scene.add(rimLight);
+
+    // ==========================================
+    // 2. BOXING RING
+    // ==========================================
+    function buildBoxingRing() {
+      const ring = new THREE.Group();
+
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(50, 0.4, 50),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.95 })
+      );
+      floor.position.y = -0.7;
+      floor.receiveShadow = true;
+      ring.add(floor);
+
+      const mat = new THREE.Mesh(
+        new THREE.BoxGeometry(11.6, 1.0, 11.6),
+        new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.72 })
+      );
+      mat.position.y = -0.5;
+      mat.receiveShadow = true;
+      ring.add(mat);
+
+      const innerSquare = new THREE.Mesh(
+        new THREE.PlaneGeometry(9.6, 9.6),
+        new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.68 })
+      );
+      innerSquare.rotation.x = -Math.PI / 2;
+      innerSquare.position.y = 0.02;
+      innerSquare.receiveShadow = true;
+      ring.add(innerSquare);
+
+      const postGeo = new THREE.CylinderGeometry(0.18, 0.2, 3.6, 12);
+      const postColors = [0xef4444, 0x3b82f6, 0xf8fafc, 0xf8fafc];
+      const corners = [[-5.6, -5.6], [5.6, 5.6], [5.6, -5.6], [-5.6, 5.6]];
+      corners.forEach(([x, z], i) => {
+        const post = new THREE.Mesh(
+          postGeo,
+          new THREE.MeshStandardMaterial({ color: postColors[i], metalness: 0.35, roughness: 0.45 })
+        );
+        post.position.set(x, 1.3, z);
+        post.castShadow = true;
+        ring.add(post);
+      });
+
+      const ropeHeights = [1.05, 1.8, 2.55];
+      const ropeColors = [0xef4444, 0xf8fafc, 0x3b82f6];
+      ropeHeights.forEach((h, i) => {
+        const rMat = new THREE.MeshStandardMaterial({ color: ropeColors[i], roughness: 0.55 });
+        const len = 11.2;
+        const rGeoX = new THREE.CylinderGeometry(0.055, 0.055, len, 8);
+        rGeoX.rotateZ(Math.PI / 2);
+        const rGeoZ = new THREE.CylinderGeometry(0.055, 0.055, len, 8);
+        rGeoZ.rotateX(Math.PI / 2);
+
+        const north = new THREE.Mesh(rGeoX, rMat);
+        north.position.set(0, h, -5.6);
+        const south = new THREE.Mesh(rGeoX, rMat);
+        south.position.set(0, h, 5.6);
+        const west = new THREE.Mesh(rGeoZ, rMat);
+        west.position.set(-5.6, h, 0);
+        const east = new THREE.Mesh(rGeoZ, rMat);
+        east.position.set(5.6, h, 0);
+        ring.add(north, south, west, east);
+      });
+
+      scene.add(ring);
+    }
+    buildBoxingRing();
+
+    // ==========================================
+    // 3. PUG MODEL LOADER & STANCE RIG
+    // ==========================================
+    function base64ToArrayBuffer(b64) {
+      const raw = b64.includes(',') ? b64.split(',')[1] : b64;
+      const clean = raw.replace(/[^A-Za-z0-9+/=]/g, '');
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    function toGlbDataUrl(b64) {
+      if (!b64 || typeof b64 !== 'string') return null;
+      const trimmed = b64.trim();
+      if (!trimmed) return null;
+      if (trimmed.startsWith('data:')) return trimmed;
+      return `data:model/gltf-binary;base64,${trimmed}`;
+    }
+
+    function createFallbackPug(shirtColor = 0x22c55e) {
+      const g = new THREE.Group();
+      const coatMat = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.78 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b211b, roughness: 0.7 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.55 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.68, 1.12), shirtMat);
+      body.position.set(0, 0.62, 0);
+      body.castShadow = true;
+      g.add(body);
+
+      const headGroup = new THREE.Group();
+      headGroup.name = 'fallback_head_group';
+      headGroup.position.set(0, 1.12, 0.45);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.68, 0.68), coatMat);
+      head.castShadow = true;
+      headGroup.add(head);
+
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.24), darkMat);
+      muzzle.position.set(0, -0.08, 0.35);
+      headGroup.add(muzzle);
+
+      g.add(headGroup);
+
+      const legGeo = new THREE.BoxGeometry(0.22, 0.4, 0.22);
+      [[-0.26, 0.2, 0.36], [0.26, 0.2, 0.36], [-0.26, 0.2, -0.36], [0.26, 0.2, -0.36]].forEach(([lx, ly, lz]) => {
+        const leg = new THREE.Mesh(legGeo, coatMat);
+        leg.position.set(lx, ly, lz);
+        leg.castShadow = true;
+        g.add(leg);
+      });
+      return g;
+    }
+
+    function createGlove(colorHex) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.15 });
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), mat);
+      fist.scale.set(1.05, 0.92, 1.2);
+      fist.castShadow = true;
+      const cuff = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.18, 0.22, 12),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+      );
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.z = 0.22;
+      g.add(fist, cuff);
+      return g;
+    }
+
+    function findHeadNodes(model) {
+      const nodes = [];
+      const names = [];
+      model.traverse((obj) => {
+        if (obj.name) names.push(obj.name);
+        const n = (obj.name || '').toLowerCase();
+        if (
+          n.includes('head') ||
+          n.includes('neck') ||
+          n.includes('skull') ||
+          n.includes('face') ||
+          n.includes('snout') ||
+          n.includes('ear') ||
+          obj.name === 'fallback_head_group'
+        ) {
+          nodes.push({ obj, baseRotX: obj.rotation.x });
+        }
+      });
+      if (names.length) console.log('Pug GLB nodes:', names);
+      return nodes;
+    }
+
+    function createBoxerRig(gloveColor, shirtFallbackColor) {
+      const root = new THREE.Group();
+      const posturePivot = new THREE.Group();
+      root.add(posturePivot);
+
+      const visual = createFallbackPug(shirtFallbackColor);
+      posturePivot.add(visual);
+
+      const leftGlove = createGlove(gloveColor);
+      const rightGlove = createGlove(gloveColor);
+      leftGlove.position.set(-0.56, 1.55, 0.72);
+      rightGlove.position.set(0.56, 1.55, 0.72);
+      root.add(leftGlove, rightGlove);
+
+      return {
+        root,
+        posturePivot,
+        visual,
+        headNodes: findHeadNodes(visual),
+        leftGlove,
+        rightGlove,
+        mixer: null,
+        standingBlend: 0,
+        leftPunch: 0,
+        rightPunch: 0,
+        nextPunchHand: 'left',
+        guard: false,
+        hitFlash: 0
+      };
+    }
+
+    const playerRig = createBoxerRig(0x22c55e, 0x22c55e);
+    playerRig.root.position.set(0, 0, 2.25);
+    playerRig.root.rotation.y = Math.PI;
+    scene.add(playerRig.root);
+
+    const oppRig = createBoxerRig(0xef4444, 0xef4444);
+    oppRig.root.position.set(0, 0, -2.25);
+    oppRig.root.rotation.y = 0;
+    scene.add(oppRig.root);
+
+    const fpGloves = new THREE.Group();
+    const fpLeftGlove = createGlove(0x22c55e);
+    const fpRightGlove = createGlove(0x22c55e);
+    fpLeftGlove.position.set(-0.5, -0.42, -0.82);
+    fpRightGlove.position.set(0.5, -0.42, -0.82);
+    fpGloves.add(fpLeftGlove, fpRightGlove);
+    fpGloves.visible = false;
+    camera.add(fpGloves);
+    scene.add(camera);
+
+    const GLTFLoaderCtor = (typeof THREE !== 'undefined' && THREE.GLTFLoader) || (typeof window.GLTFLoader === 'function' ? window.GLTFLoader : null);
+
+    function mountPugSkinIntoRig(rig, dataUrl, selectedSkin, tintHex = null) {
+      if (!dataUrl || !GLTFLoaderCtor) return;
+      try {
+        const loader = new GLTFLoaderCtor();
+        loader.parse(base64ToArrayBuffer(dataUrl), '', (gltf) => {
+          if (rig.visual && rig.visual.parent) rig.visual.parent.remove(rig.visual);
+          const model = gltf.scene;
+          model.scale.set(1.25, 1.25, 1.25);
+          model.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(model);
+          if (!box.isEmpty()) model.position.y -= box.min.y;
+
+          model.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (tintHex !== null && obj.material && obj.material.color) {
+                obj.material = obj.material.clone();
+                obj.material.color.setHex(tintHex);
+              } else if (selectedSkin === 'pinkpug' && obj.material && obj.material.map === null && obj.material.color) {
+                obj.material = obj.material.clone();
+                obj.material.color.setHex(0xf472b6);
+              }
+            }
+          });
+
+          rig.visual = model;
+          rig.headNodes = findHeadNodes(model);
+          rig.posturePivot.add(model);
+          if (gltf.animations && gltf.animations.length > 0) {
+            rig.mixer = new THREE.AnimationMixer(model);
+            rig.mixer.clipAction(gltf.animations[0]).play();
+          }
+        });
+      } catch (err) {
+        console.warn('Boxing skin GLB parse failed:', err);
+      }
+    }
+
+    function loadSkins() {
+      const selectedSkin = localStorage.getItem('pugSkin') || 'pug';
+      window.PUG_SKINS = window.PUG_SKINS || {};
+      const fallbackUrl = toGlbDataUrl(typeof PUG_BASE64 === 'string' ? PUG_BASE64 : '');
+
+      if (fallbackUrl) mountPugSkinIntoRig(oppRig, fallbackUrl, 'pug', 0xfca5a5);
+
+      if (window.PUG_SKINS[selectedSkin]) {
+        mountPugSkinIntoRig(playerRig, toGlbDataUrl(window.PUG_SKINS[selectedSkin]), selectedSkin);
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.src = `./assets/models/${selectedSkin}.js`;
+      script.onload = () => {
+        const url = toGlbDataUrl(window.PUG_SKINS[selectedSkin]) || fallbackUrl;
+        mountPugSkinIntoRig(playerRig, url, selectedSkin);
+      };
+      script.onerror = () => {
+        if (fallbackUrl) mountPugSkinIntoRig(playerRig, fallbackUrl, selectedSkin);
+      };
+      document.head.appendChild(script);
+    }
+    loadSkins();
+
+    // ==========================================
+    // 4. MATCH STATE & CONTROLS
+    // ==========================================
+    let mode = 'intro';
+    let forceWidePreview = false;
+    let roundNum = 1;
+    let roundTime = 90;
+    let playerHp = 100;
+    let oppHp = 100;
+    let playerStam = 100;
+    let dodgeOffset = 0;
+    let oppAiTimer = 1.1;
+    let oppDodgeTarget = 0;
+    let shakeTimer = 0;
+
+    function showCallout(text, color = '#fde047', duration = 1200) {
+      const el = document.getElementById('callout');
+      el.textContent = text;
+      el.style.color = color;
+      el.classList.add('show');
+      clearTimeout(showCallout._t);
+      showCallout._t = setTimeout(() => el.classList.remove('show'), duration);
+    }
+
+    function updateHud() {
+      document.getElementById('playerHpFill').style.width = `${Math.max(0, playerHp)}%`;
+      document.getElementById('oppHpFill').style.width = `${Math.max(0, oppHp)}%`;
+      document.getElementById('playerStamFill').style.width = `${Math.max(0, playerStam)}%`;
+      document.getElementById('playerHpText').textContent = String(Math.ceil(Math.max(0, playerHp)));
+      document.getElementById('oppHpText').textContent = String(Math.ceil(Math.max(0, oppHp)));
+      document.getElementById('roundLabel').textContent = `ROUND ${roundNum}`;
+
+      const secs = Math.max(0, Math.ceil(roundTime));
+      const m = Math.floor(secs / 60);
+      const s = String(secs % 60).padStart(2, '0');
+      document.getElementById('clockText').textContent = `${m}:${s}`;
+
+      const badge = document.getElementById('viewBadge');
+      if (mode === 'fighting' && !forceWidePreview) {
+        badge.textContent = 'FIRST-PERSON (STANDING)';
+      } else if (mode === 'fighting' && forceWidePreview) {
+        badge.textContent = 'WIDE PREVIEW (STANDING)';
+      } else {
+        badge.textContent = 'WIDE SHOT (NORMAL STANCE)';
+      }
+    }
+
+    function startMatch() {
+      mode = 'fighting';
+      forceWidePreview = false;
+      roundNum = 1;
+      roundTime = 90;
+      playerHp = 100;
+      oppHp = 100;
+      playerStam = 100;
+      dodgeOffset = 0;
+      oppDodgeTarget = 0;
+      oppAiTimer = 1.0;
+      document.getElementById('actionOverlay').style.display = 'none';
+      showCallout('FIGHT!', '#fde047', 1100);
+      window.pulseDualSenseRumble?.(120, 120, 180);
+      updateHud();
+    }
+
+    function endMatch(winnerText, color) {
+      mode = 'ended';
+      forceWidePreview = false;
+      showCallout(winnerText, color, 2600);
+      const overlay = document.getElementById('actionOverlay');
+      overlay.style.display = 'block';
+      document.getElementById('startBtn').textContent = 'REMATCH';
+      updateHud();
+    }
+
+    function playerPunch(hand) {
+      if (mode !== 'fighting' || playerStam < 14) return;
+      if (hand === 'left' && playerRig.leftPunch > 0.12) return;
+      if (hand === 'right' && playerRig.rightPunch > 0.12) return;
+
+      playerStam = Math.max(0, playerStam - 15);
+      if (hand === 'left') playerRig.leftPunch = 0.28;
+      else playerRig.rightPunch = 0.28;
+
+      const hitChance = Math.abs(dodgeOffset - oppDodgeTarget) < 1.15 ? 0.85 : 0.4;
+      if (Math.random() < hitChance) {
+        const dmg = hand === 'right' ? 11 : 8;
+        oppHp = Math.max(0, oppHp - dmg);
+        oppRig.hitFlash = 0.2;
+        shakeTimer = 0.1;
+        window.pulseDualSenseRumble?.(hand === 'right' ? 150 : 95, 80, 90);
+        if (oppHp <= 0) endMatch('K.O.! YOU WIN!', '#4ade80');
+      }
+      updateHud();
+    }
+
+    function oppPunch() {
+      if (mode !== 'fighting') return;
+      const hand = Math.random() < 0.5 ? 'left' : 'right';
+      if (hand === 'left') oppRig.leftPunch = 0.3;
+      else oppRig.rightPunch = 0.3;
+
+      const dodged = Math.abs(dodgeOffset) > 0.65;
+      if (dodged) {
+        showCallout('DODGED!', '#38bdf8', 500);
+        return;
+      }
+
+      const dmg = playerRig.guard ? 3 : (hand === 'right' ? 10 : 7);
+      playerHp = Math.max(0, playerHp - dmg);
+      playerRig.hitFlash = 0.22;
+      shakeTimer = playerRig.guard ? 0.05 : 0.18;
+      window.pulseDualSenseRumble?.(playerRig.guard ? 60 : 180, playerRig.guard ? 50 : 120, 120);
+
+      if (playerHp <= 0) endMatch('KNOCKED OUT!', '#ef4444');
+      updateHud();
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startMatch);
+    document.getElementById('toggleViewBtn').addEventListener('click', () => {
+      forceWidePreview = !forceWidePreview;
+      updateHud();
+    });
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === 'j' || k === 'z') playerPunch('left');
+      if (k === 'k' || k === 'x') playerPunch('right');
+      if (k === 'v') {
+        forceWidePreview = !forceWidePreview;
+        updateHud();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (mode !== 'fighting') return;
+      if (e.button === 2) playerPunch('right');
+      else playerPunch('left');
+    });
+
+    window.addEventListener('dualsense:swing', (e) => {
+      if (mode !== 'fighting') return;
+      let hand = e.detail?.hand;
+      if (!hand) {
+        hand = playerRig.nextPunchHand;
+        playerRig.nextPunchHand = hand === 'left' ? 'right' : 'left';
+      }
+      playerPunch(hand === 'left' ? 'left' : 'right');
+    });
+
+    window.addEventListener('dualsense:button', (e) => {
+      const btn = e.detail?.button;
+      if (btn === 'triangle' || btn === 'create') {
+        forceWidePreview = !forceWidePreview;
+        updateHud();
+      } else if (btn === 'square' || btn === 'r1') {
+        if (mode === 'fighting') {
+          const hand = playerRig.nextPunchHand;
+          playerRig.nextPunchHand = hand === 'left' ? 'right' : 'left';
+          playerPunch(hand);
+        }
+      } else if (btn === 'cross' && mode !== 'fighting') {
+        startMatch();
+      }
+    });
+
+    // ==========================================
+    // 5. ANIMATION & STANCE LOOP
+    // ==========================================
+    const clock = new THREE.Clock();
+
+    function applyBoxerPosture(rig, targetStanding, dt, bobPhase) {
+      rig.standingBlend += (targetStanding - rig.standingBlend) * Math.min(1, dt * 8);
+      const b = rig.standingBlend;
+
+      const bodyTilt = -b * (Math.PI * 0.42);
+      rig.posturePivot.rotation.x = bodyTilt;
+      rig.posturePivot.position.y = b * 0.72 + Math.sin(bobPhase) * (0.04 * b);
+      rig.posturePivot.position.z = -b * 0.25;
+
+      // Counter-rotate head/neck nodes forward so the pug looks ahead while standing
+      if (rig.headNodes && rig.headNodes.length > 0) {
+        for (const hn of rig.headNodes) {
+          hn.obj.rotation.x = hn.baseRotX + b * (Math.PI * 0.56);
+        }
+      }
+
+      rig.leftGlove.visible = b > 0.25;
+      rig.rightGlove.visible = b > 0.25;
+
+      const lExt = Math.sin((rig.leftPunch / 0.3) * Math.PI);
+      const rExt = Math.sin((rig.rightPunch / 0.3) * Math.PI);
+      const guardLift = rig.guard ? 0.28 : 0;
+
+      rig.leftGlove.position.set(
+        -0.54 + (rig.guard ? 0.18 : 0),
+        1.52 + guardLift,
+        0.72 + Math.max(0, lExt) * 1.15
+      );
+      rig.rightGlove.position.set(
+        0.54 - (rig.guard ? 0.18 : 0),
+        1.52 + guardLift,
+        0.72 + Math.max(0, rExt) * 1.15
+      );
+
+      if (rig.hitFlash > 0) {
+        rig.hitFlash = Math.max(0, rig.hitFlash - dt);
+        rig.posturePivot.rotation.z = Math.sin(rig.hitFlash * 45) * 0.22;
+      } else {
+        rig.posturePivot.rotation.z = 0;
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      const pad = window.ds || {};
+
+      if (playerRig.mixer) playerRig.mixer.update(dt);
+      if (oppRig.mixer) oppRig.mixer.update(dt);
+
+      if (playerRig.leftPunch > 0) playerRig.leftPunch = Math.max(0, playerRig.leftPunch - dt);
+      if (playerRig.rightPunch > 0) playerRig.rightPunch = Math.max(0, playerRig.rightPunch - dt);
+      if (oppRig.leftPunch > 0) oppRig.leftPunch = Math.max(0, oppRig.leftPunch - dt);
+      if (oppRig.rightPunch > 0) oppRig.rightPunch = Math.max(0, oppRig.rightPunch - dt);
+
+      const isFighting = mode === 'fighting';
+
+      if (isFighting) {
+        roundTime -= dt;
+        if (roundTime <= 0) {
+          if (playerHp > oppHp) endMatch('DECISION WIN!', '#4ade80');
+          else if (oppHp > playerHp) endMatch('DECISION LOSS', '#ef4444');
+          else endMatch('DRAW!', '#fde047');
+        }
+
+        playerStam = Math.min(100, playerStam + 22 * dt);
+
+        const moveInput =
+          ((keys['d'] || keys['arrowright']) ? 1 : 0) -
+          ((keys['a'] || keys['arrowleft']) ? 1 : 0) +
+          (pad.stickX || 0) +
+          (pad.dpadX || 0);
+
+        dodgeOffset += (Math.max(-1, Math.min(1, moveInput)) - dodgeOffset) * Math.min(1, dt * 10);
+        playerRig.guard = !!(keys['w'] || keys['s'] || keys[' '] || pad.l2 > 0.4 || pad.cross || pad.circle);
+
+        playerRig.root.position.x = dodgeOffset * 1.45;
+        playerRig.root.position.z = 2.0;
+
+        oppAiTimer -= dt;
+        if (oppAiTimer <= 0) {
+          oppAiTimer = 0.85 + Math.random() * 0.9;
+          if (Math.random() < 0.72) oppPunch();
+          else oppDodgeTarget = (Math.random() * 2 - 1) * 1.1;
+        }
+        oppRig.root.position.x += (oppDodgeTarget - oppRig.root.position.x) * Math.min(1, dt * 4);
+        oppRig.root.position.z = -2.0;
+      }
+
+      const standingTarget = isFighting ? 1 : 0;
+      applyBoxerPosture(playerRig, standingTarget, dt, t * 5.2);
+      applyBoxerPosture(oppRig, standingTarget, dt, t * 5.0 + 1.2);
+
+      const useFirstPerson = isFighting && !forceWidePreview;
+      playerRig.root.visible = !useFirstPerson;
+      fpGloves.visible = useFirstPerson;
+
+      if (useFirstPerson) {
+        const shakeX = shakeTimer > 0 ? (Math.random() - 0.5) * 0.14 : 0;
+        const shakeY = shakeTimer > 0 ? (Math.random() - 0.5) * 0.14 : 0;
+        if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+
+        camera.position.set(
+          playerRig.root.position.x + shakeX,
+          1.98 + Math.sin(t * 5.2) * 0.04 + shakeY,
+          playerRig.root.position.z - 0.15
+        );
+        camera.lookAt(oppRig.root.position.x * 0.65, 1.58, oppRig.root.position.z);
+
+        const lExt = Math.sin((playerRig.leftPunch / 0.28) * Math.PI);
+        const rExt = Math.sin((playerRig.rightPunch / 0.28) * Math.PI);
+        const gY = playerRig.guard ? -0.18 : -0.42;
+        const gX = playerRig.guard ? 0.28 : 0.5;
+
+        fpLeftGlove.position.set(-gX, gY, -0.82 - Math.max(0, lExt) * 0.95);
+        fpRightGlove.position.set(gX, gY, -0.82 - Math.max(0, rExt) * 0.95);
+      } else {
+        const angle = Math.sin(t * 0.35) * 0.28;
+        camera.position.set(6.2 + Math.sin(angle) * 1.4, 3.6, Math.cos(angle) * 5.8);
+        camera.lookAt(0, 1.0, 0);
+      }
+
+      updateHud();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateHud();
+    animate();
+  </script>
+</body>
+</html>

@@ -220,7 +220,7 @@
   <div class="controls">
     <button class="btn-primary" id="connectBtn">Connect PS5 Controller</button>
     <button class="btn-secondary" id="resetBtn">New Game</button>
-	<button onclick="window.location.href='./index.html'">Back to Island</button>
+    <button onclick="window.location.href='./index.html'">Back to Island</button>
   </div>
 </header>
 
@@ -305,7 +305,7 @@ dirLight.shadow.camera.bottom = -d;
 scene.add(dirLight);
 
 // ==========================================
-// 2. 3D BOWLING ALLEY, PINS, BALL & PUG.GLB
+// 2. 3D BOWLING ALLEY, PINS, BALL & PUG SKIN
 // ==========================================
 const LANE_HALF_WIDTH = 1.0;
 const PIN_DECK_Z = 56;
@@ -314,13 +314,11 @@ const BACK_WALL_Z = 62;
 const alleyGroup = new THREE.Group();
 scene.add(alleyGroup);
 
-// --- Grounded Bowling Alley Environment (Floor + Side Lanes + Wide Back Wall) ---
 const sideLaneWidth = LANE_HALF_WIDTH * 2;
 const fullLaneLen = BACK_WALL_Z + 8;
 const fullLaneCenterZ = (BACK_WALL_Z - 8) / 2;
-const laneSpacing = 3.0; // Distance from center lane to side lanes
+const laneSpacing = 3.0;
 
-// Solid alley floor underneath everything so nothing looks floating
 const alleyFloor = new THREE.Mesh(
   new THREE.PlaneGeometry(36, fullLaneLen + 20),
   new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.9 })
@@ -330,7 +328,6 @@ alleyFloor.position.set(0, -0.16, fullLaneCenterZ);
 alleyFloor.receiveShadow = true;
 alleyGroup.add(alleyFloor);
 
-// Wide back wall connecting all lanes so the horizon feels enclosed
 const wideBackWall = new THREE.Mesh(
   new THREE.BoxGeometry(28, 6, 0.5),
   new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
@@ -338,12 +335,10 @@ const wideBackWall = new THREE.Mesh(
 wideBackWall.position.set(0, 2.9, BACK_WALL_Z + 0.25);
 alleyGroup.add(wideBackWall);
 
-// Helper to build decorative neighboring lanes on the left & right
 function addNeighborLane(offsetX, laneLabel) {
   const g = new THREE.Group();
   g.position.x = offsetX;
 
-  // Wood lane surface
   const wood = new THREE.Mesh(
     new THREE.BoxGeometry(sideLaneWidth, 0.16, fullLaneLen),
     new THREE.MeshStandardMaterial({ color: 0xf5c278, roughness: 0.35, metalness: 0.05 })
@@ -352,7 +347,6 @@ function addNeighborLane(offsetX, laneLabel) {
   wood.receiveShadow = true;
   g.add(wood);
 
-  // Dark gutters flanking the side lane
   const gutterMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
   [-1, 1].forEach((side) => {
     const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, fullLaneLen), gutterMat);
@@ -360,7 +354,6 @@ function addNeighborLane(offsetX, laneLabel) {
     g.add(gutter);
   });
 
-  // Low lane divider / curb between lanes
   const curb = new THREE.Mesh(
     new THREE.BoxGeometry(0.24, 0.14, fullLaneLen),
     new THREE.MeshStandardMaterial({ color: 0xc2a878, roughness: 0.7 })
@@ -368,7 +361,6 @@ function addNeighborLane(offsetX, laneLabel) {
   curb.position.set(offsetX > 0 ? -(sideLaneWidth / 2 + 0.42) : (sideLaneWidth / 2 + 0.42), -0.01, fullLaneCenterZ);
   g.add(curb);
 
-  // Pin deck masking unit at the back of the side lane
   const mask = new THREE.Mesh(
     new THREE.BoxGeometry(sideLaneWidth + 0.65, 2.1, 0.8),
     new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
@@ -376,7 +368,6 @@ function addNeighborLane(offsetX, laneLabel) {
   mask.position.set(0, 1.0, BACK_WALL_Z - 0.35);
   g.add(mask);
 
-  // Simple lane number sign
   const signCanvas = document.createElement('canvas');
   signCanvas.width = 256;
   signCanvas.height = 64;
@@ -401,13 +392,6 @@ function addNeighborLane(offsetX, laneLabel) {
   alleyGroup.add(g);
 }
 
-// --- Single-Instance Fake Lane Bots (Waits Until Ball Reaches the Back) ---
-// ==========================================
-// 6B. FAKE LANE BOTS (WAITS UNTIL BALL HITS THE BACK)
-// ==========================================
-// ==========================================
-// 6B. FAKE LANE BOTS (WITH 10-PIN RACKS)
-// ==========================================
 const botLanes = [];
 const botBallColors = [0xff2a55, 0x00e676, 0xd500f9, 0xff9100, 0x00e5ff, 0xff4081, 0xffea00, 0x536dfe];
 const botBallGeo = new THREE.SphereGeometry(0.32, 12, 12);
@@ -444,6 +428,7 @@ function createPinMesh() {
 
   return g;
 }
+
 function buildBotPinRack(laneX) {
   const rack = [];
   const rows = 4;
@@ -504,7 +489,7 @@ function resetBotPinRack(rack) {
     laneX,
     ball,
     rack,
-    state: 'WAIT', // 'WAIT' until timer finishes -> 'ROLL' until z >= BACK_WALL_Z
+    state: 'WAIT',
     timer: 0.4 + idx * 0.7,
     z: 2.0,
     speed: 22 + Math.random() * 8
@@ -530,7 +515,6 @@ function updateBotLanes(delta) {
       bot.ball.position.z = bot.z;
       bot.ball.rotation.x += bot.speed * delta * 2.5;
 
-      // Knock down pins as the bot ball reaches each pin's depth
       for (const p of bot.rack) {
         if (!p.knocked && bot.z >= p.z - 0.35 && Math.abs(p.baseX - bot.laneX) <= 0.65) {
           p.knocked = true;
@@ -541,7 +525,6 @@ function updateBotLanes(delta) {
         }
       }
 
-      // Wait until the ball reaches the back wall before hiding and starting the wait timer
       if (bot.z >= BACK_WALL_Z) {
         bot.ball.visible = false;
         bot.z = 2.0;
@@ -551,7 +534,6 @@ function updateBotLanes(delta) {
       }
     }
 
-    // Animate toppled bot pins
     for (const p of bot.rack) {
       if (p.knocked) {
         p.x += p.vx * delta;
@@ -566,7 +548,6 @@ function updateBotLanes(delta) {
   }
 }
 
-// --- Full Bowling Alley Atmosphere (Wall-to-Wall Lanes, Side Walls, Ceiling & Lights) ---
 alleyFloor.geometry.dispose();
 alleyFloor.geometry = new THREE.PlaneGeometry(80, fullLaneLen + 30);
 
@@ -574,17 +555,14 @@ wideBackWall.geometry.dispose();
 wideBackWall.geometry = new THREE.BoxGeometry(60, 8, 0.5);
 wideBackWall.position.y = 3.8;
 
-// Add 4 lanes on the left and 4 on the right (8 decorative lanes total)
 for (const mult of [-4, -3, -2, -1, 1, 2, 3, 4]) {
   const laneNum = mult + 5;
   addNeighborLane(mult * laneSpacing, `LANE ${laneNum}`);
 }
 
-// Indoor background & subtle depth fog
 scene.background = new THREE.Color(0x1e293b);
 scene.fog = new THREE.Fog(0x1e293b, 28, 78);
 
-// Side walls enclosing the alley
 const sideWallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
 [-1, 1].forEach((side) => {
   const wall = new THREE.Mesh(
@@ -595,7 +573,6 @@ const sideWallMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness:
   alleyGroup.add(wall);
 });
 
-// Ceiling with glowing overhead light strips down the lanes
 const ceiling = new THREE.Mesh(
   new THREE.PlaneGeometry(34, fullLaneLen + 20),
   new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.95 })
@@ -612,7 +589,6 @@ for (let z = 6; z <= BACK_WALL_Z; z += 9) {
   alleyGroup.add(strip);
 }
 
-// Main wood lane
 const laneLength = BACK_WALL_Z + 8;
 const laneCenterZ = (BACK_WALL_Z - 8) / 2;
 const laneMesh = new THREE.Mesh(
@@ -623,7 +599,6 @@ laneMesh.position.set(0, -0.08, laneCenterZ);
 laneMesh.receiveShadow = true;
 alleyGroup.add(laneMesh);
 
-// Main lane gutters
 const mainGutterMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
 for (const side of [-1, 1]) {
   const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, laneLength), mainGutterMat);
@@ -632,7 +607,6 @@ for (const side of [-1, 1]) {
   alleyGroup.add(gutter);
 }
 
-// Approach floor
 const floorMesh = new THREE.Mesh(
   new THREE.PlaneGeometry(40, 40),
   new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
@@ -642,7 +616,6 @@ floorMesh.position.set(0, -0.18, 12);
 floorMesh.receiveShadow = true;
 alleyGroup.add(floorMesh);
 
-// Red foul line
 const foulLine = new THREE.Mesh(
   new THREE.BoxGeometry(LANE_HALF_WIDTH * 2, 0.01, 0.08),
   new THREE.MeshBasicMaterial({ color: 0xdc2626 })
@@ -650,7 +623,6 @@ const foulLine = new THREE.Mesh(
 foulLine.position.set(0, 0.005, 1.8);
 alleyGroup.add(foulLine);
 
-// Back pit wall & "LANE 1" sign
 const backWall = new THREE.Mesh(
   new THREE.BoxGeometry(LANE_HALF_WIDTH * 2.8, 3.2, 0.5),
   new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
@@ -680,7 +652,6 @@ lane1Sign.position.set(0, 2.55, BACK_WALL_Z - 0.02);
 lane1Sign.rotation.y = Math.PI;
 alleyGroup.add(lane1Sign);
 
-// Aiming line
 const aimLineGeo = new THREE.BufferGeometry().setFromPoints([
   new THREE.Vector3(0, 0.02, 2.2),
   new THREE.Vector3(0, 0.02, 22)
@@ -691,7 +662,6 @@ const aimLine = new THREE.Line(
 );
 scene.add(aimLine);
 
-// Bowling ball mesh
 const ballRadius = 0.22;
 const ballMesh = new THREE.Mesh(
   new THREE.SphereGeometry(ballRadius, 28, 28),
@@ -713,19 +683,34 @@ let pugModel = null;
 let pugBaseY = 0;
 let pugMixer = null;
 
-if (typeof PUG_BASE64 === 'string' && PUG_BASE64.trim().length > 0) {
-  const pugDataUrl = `data:model/gltf-binary;base64,${PUG_BASE64.trim()}`;
+function toGlbDataUrl(b64) {
+  if (!b64 || typeof b64 !== 'string') return null;
+  const trimmed = b64.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:')) return trimmed;
+  return `data:model/gltf-binary;base64,${trimmed}`;
+}
+
+function mountPugGlbDataUrl(dataUrl, selectedSkin) {
+  if (!dataUrl) return;
   const gltfLoader = new GLTFLoader();
 
   gltfLoader.load(
-    pugDataUrl,
+    dataUrl,
     (gltf) => {
+      if (pugModel && pugModel.parent) {
+        pugModel.parent.remove(pugModel);
+      }
+
       pugModel = gltf.scene;
       pugModel.traverse((child) => {
         if (child.isMesh) {
           child.castShadow = true;
           child.receiveShadow = true;
-          if (child.material && child.material.map === null && child.material.color) {
+          if (selectedSkin === 'pinkpug' && child.material && child.material.map === null && child.material.color) {
+            child.material = child.material.clone();
+            child.material.color.setHex(0xf472b6);
+          } else if (selectedSkin === 'pug' && child.material && child.material.map === null && child.material.color) {
             child.material.color.setHex(0xd6b07a);
           }
         }
@@ -746,6 +731,7 @@ if (typeof PUG_BASE64 === 'string' && PUG_BASE64.trim().length > 0) {
 
       pugRoot.add(pugModel);
 
+      pugMixer = null;
       if (gltf.animations && gltf.animations.length > 0) {
         pugMixer = new THREE.AnimationMixer(pugModel);
         pugMixer.clipAction(gltf.animations[0]).play();
@@ -753,14 +739,40 @@ if (typeof PUG_BASE64 === 'string' && PUG_BASE64.trim().length > 0) {
     },
     undefined,
     (err) => {
-      console.warn('Could not load pug from PUG_BASE64:', err);
+      console.warn('Could not load pug skin GLB:', err);
     }
   );
 }
 
+function loadSavedPugSkinForBowling() {
+  const selectedSkin = localStorage.getItem('pugSkin') || 'pug';
+  window.PUG_SKINS = window.PUG_SKINS || {};
+
+  const fallbackUrl = toGlbDataUrl(typeof PUG_BASE64 === 'string' ? PUG_BASE64 : '');
+
+  if (window.PUG_SKINS[selectedSkin]) {
+    mountPugGlbDataUrl(toGlbDataUrl(window.PUG_SKINS[selectedSkin]), selectedSkin);
+    return;
+  }
+
+  const script = document.createElement('script');
+  script.src = `./assets/models/${selectedSkin}.js`;
+  script.onload = () => {
+    const skinDataUrl = toGlbDataUrl(window.PUG_SKINS[selectedSkin]) || fallbackUrl;
+    mountPugGlbDataUrl(skinDataUrl, selectedSkin);
+  };
+  script.onerror = () => {
+    if (fallbackUrl) mountPugGlbDataUrl(fallbackUrl, selectedSkin);
+  };
+  document.head.appendChild(script);
+}
+
+loadSavedPugSkinForBowling();
+
 // ==========================================
 // 3. AUDIO (Simple Web Audio / HTMLAudio SFX)
 // ==========================================
+// Paste your existing `const audioCtx = ...` and `const sfx = { ... }` block here[cite: 3].
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 const sfx = {
   ambience: new Audio('./assets/sounds/Bowlingambience.wav'),
@@ -824,8 +836,8 @@ function playOneShot(audioOrList, vol = 0.9) {
 }
 
 function triggerGutterSound() {
-setDualSenseColor(255, 40, 40);
-pulseDualSenseRumble(140, 25, 260);
+  setDualSenseColor(255, 40, 40);
+  pulseDualSenseRumble(140, 25, 260);
   if (gutterSoundPlayed) return;
   gutterSoundPlayed = true;
   playOneShot(sfx.gutter, 0.9);
@@ -851,7 +863,7 @@ function playPinImpactSound(newPinsDown) {
   if (newPinsDown <= 0) return;
   rollHitCount += newPinsDown;
   const punch = Math.min(255, 80 + newPinsDown * 35);
-pulseDualSenseRumble(punch, Math.min(255, punch + 40), 160);
+  pulseDualSenseRumble(punch, Math.min(255, punch + 40), 160);
   if (rollHitCount >= 8) playOneShot(sfx.pinHigh, 0.95);
   else if (newPinsDown >= 4 || rollHitCount >= 4) playOneShot(sfx.pinGroup, 0.9);
   else if (newPinsDown >= 2 || rollHitCount >= 2) playOneShot(sfx.pinCouple, 0.85);
@@ -882,8 +894,8 @@ const dsFeedback = {
   r: 0,
   g: 160,
   b: 255,
-  left: 0,   // Heavy motor (0..255)
-  right: 0,  // Light/sharp motor (0..255)
+  left: 0,
+  right: 0,
   lastSent: 0,
   rumbleTimeout: null,
   isBluetooth: false,
@@ -919,10 +931,9 @@ async function sendDualSenseOutput(force = false) {
 
   try {
     if (!dsFeedback.isBluetooth) {
-      // USB output report 0x02 (47 bytes)
       const data = new Uint8Array(47);
-      data[0] = 0x03; // Rumble motors + power
-      data[1] = 0x04; // Lightbar RGB
+      data[0] = 0x03;
+      data[1] = 0x04;
       data[2] = dsFeedback.right;
       data[3] = dsFeedback.left;
       data[44] = dsFeedback.r;
@@ -930,11 +941,10 @@ async function sendDualSenseOutput(force = false) {
       data[46] = dsFeedback.b;
       await ds.device.sendReport(0x02, data);
     } else {
-      // Bluetooth output report 0x31 (74 payload bytes + 4 CRC bytes = 78 bytes)
       const payload = new Uint8Array(78);
-      payload[0] = 0x02; // Tag byte
-      payload[1] = 0x03; // Rumble motors + power
-      payload[2] = 0x04; // Lightbar RGB
+      payload[0] = 0x02;
+      payload[1] = 0x03;
+      payload[2] = 0x04;
       payload[3] = dsFeedback.right;
       payload[4] = dsFeedback.left;
       payload[45] = dsFeedback.r;
@@ -1048,7 +1058,6 @@ async function attachDualSense(device) {
     device.removeEventListener('inputreport', handleDualSenseReport);
     device.addEventListener('inputreport', handleDualSenseReport);
 
-    // Apply initial lightbar color and test pulse right after opening
     setDualSenseColor(0, 160, 255, true);
     pulseDualSenseRumble(120, 80, 140);
   } catch (err) {
@@ -1109,10 +1118,11 @@ if (navigator.hid) {
 
   autoConnectDualSense();
 }
+
 // ==========================================
 // 5. GAME STATE & SCORING
 // ==========================================
-let phase = 'READY'; // READY | ROLLING | SETTLING | GAMEOVER
+let phase = 'READY';
 let frameIdx = 0;
 let rollInFrame = 0;
 let frames = [];
@@ -1124,7 +1134,7 @@ let settleTimer = 0;
 const pug = {
   x: 0,
   z: -0.5,
-  mood: 'idle', // 'idle' | 'throw' | 'happy' | 'sad'
+  mood: 'idle',
   timer: 0,
   bobPhase: 0
 };
@@ -1198,7 +1208,7 @@ function setupPins() {
 }
 
 function resetBall() {
-setDualSenseColor(0, 140, 255);
+  setDualSenseColor(0, 140, 255);
   stopRollSound();
   rollHitCount = 0;
   gutterSoundPlayed = false;
@@ -1227,7 +1237,7 @@ function throwBall(power, spin) {
   audioCtx.resume?.();
   phase = 'ROLLING';
   setDualSenseColor(255, 200, 0);
-pulseDualSenseRumble(Math.round(60 + power * 100), 40, 140);
+  pulseDualSenseRumble(Math.round(60 + power * 100), 40, 140);
   ball.vz = 0.56 + power * 0.55;
   ball.vx = spin * 0.015;
   ball.spin = spin * 0.00085;
@@ -1348,11 +1358,11 @@ function finishRoll() {
   } else if (knockedThisRoll === 10 && (rollInFrame === 0 || (frameIdx === 9 && f.rolls.length > 1))) {
     showCallout('STRIKE!', '#fde047');
     playOneShot(sfx.pinHigh, 0.95);
-	setDualSenseColor(255, 215, 0); pulseDualSenseRumble(220, 255, 420);
+    setDualSenseColor(255, 215, 0); pulseDualSenseRumble(220, 255, 420);
   } else if (frameIdx < 9 && rollInFrame === 1 && f.rolls[0] + knockedThisRoll === 10) {
     showCallout('SPARE!', '#38bdf8');
     playOneShot(sfx.pinHigh, 0.9);
-	setDualSenseColor(56, 189, 248); pulseDualSenseRumble(160, 200, 300);
+    setDualSenseColor(56, 189, 248); pulseDualSenseRumble(160, 200, 300);
   } else if (knockedThisRoll > 0) {
     showCallout(`${knockedThisRoll} PIN${knockedThisRoll > 1 ? 'S' : ''}!`, '#ffffff');
   }
@@ -1493,13 +1503,11 @@ function updatePhysics() {
     }
   }
 
-  // Sync ball mesh
   const ballY = ball.inGutter ? -0.14 : ball.radius;
   ballMesh.position.set(ball.x, ballY, ball.z);
   ballMesh.rotation.x += ball.vz * 1.1;
   ballMesh.rotation.z -= ball.vx * 1.1;
 
-  // Sync aiming guide
   aimLine.visible = phase === 'READY';
   if (phase === 'READY') {
     const posAttr = aimLine.geometry.getAttribute('position');
@@ -1508,13 +1516,11 @@ function updatePhysics() {
     posAttr.needsUpdate = true;
   }
 
-  // Sync pins
   for (const p of pins) {
     p.mesh.position.set(p.x, p.standing ? 0 : 0.06, p.z);
     p.mesh.rotation.z = p.standing ? 0 : -p.fallAngle * p.fallDir;
   }
 
-  // Sync pug & reactions
   const targetX = phase === 'READY' ? ball.x : pug.x;
   pug.x += (targetX - pug.x) * 0.25;
   pug.bobPhase += pug.mood === 'happy' ? 0.35 : 0.12;
@@ -1537,7 +1543,6 @@ function updatePhysics() {
     pugModel.position.y = pugBaseY + bounceY;
   }
 
-  // Gentle camera follow
   const desiredCamX = ball.x * 0.45;
   const desiredCamZ = phase === 'READY' ? -3.6 : Math.min(48, -3.6 + ball.z * 0.72);
   camera.position.x += (desiredCamX - camera.position.x) * 0.08;
@@ -1559,4 +1564,4 @@ resetGame();
 animate();
 </script>
 </body>
-</html>"
+</html>

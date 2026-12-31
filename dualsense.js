@@ -14,6 +14,9 @@
     dpadRight: false,
     r2: 0,
     cross: false,
+    circle: false,
+    square: false,
+    triangle: false,
     gyroZ: 0,
     accelY: 0,
     peakSwing: 0,
@@ -190,12 +193,35 @@
       ds.r2 = data.getUint8(base + 5) / 255;
     }
 
-    const hat = data.getUint8(base + 7) & 0x0f;
+    const btns = data.getUint8(base + 7);
+    const hat = btns & 0x0f;
     ds.dpadY = (hat === 0 || hat === 1 || hat === 7) ? -1 : (hat === 3 || hat === 4 || hat === 5) ? 1 : 0;
     ds.dpadX = (hat === 1 || hat === 2 || hat === 3) ? 1 : (hat === 5 || hat === 6 || hat === 7) ? -1 : 0;
     ds.dpadLeft = ds.dpadX < 0;
     ds.dpadRight = ds.dpadX > 0;
-    ds.cross = Boolean(data.getUint8(base + 7) & 0x20);
+
+    const prevCross = ds.cross;
+    const prevCircle = ds.circle;
+    const prevSquare = ds.square;
+    const prevTriangle = ds.triangle;
+
+    ds.cross = Boolean(btns & 0x20);
+    ds.circle = Boolean(btns & 0x40);
+    ds.square = Boolean(btns & 0x10);
+    ds.triangle = Boolean(btns & 0x80);
+
+    if (ds.cross && !prevCross) {
+      window.dispatchEvent(new CustomEvent('dualsense:button', { detail: { button: 'cross' } }));
+    }
+    if (ds.circle && !prevCircle) {
+      window.dispatchEvent(new CustomEvent('dualsense:button', { detail: { button: 'circle' } }));
+    }
+    if (ds.square && !prevSquare) {
+      window.dispatchEvent(new CustomEvent('dualsense:button', { detail: { button: 'square' } }));
+    }
+    if (ds.triangle && !prevTriangle) {
+      window.dispatchEvent(new CustomEvent('dualsense:button', { detail: { button: 'triangle' } }));
+    }
 
     if (data.byteLength >= base + 27) {
       const imuOffset = base + 15;
@@ -281,6 +307,10 @@
         ds.device = null;
         ds.connected = false;
         ds.r2 = 0;
+        ds.cross = false;
+        ds.circle = false;
+        ds.square = false;
+        ds.triangle = false;
         ds.gyroZ = 0;
         ds.accelY = 0;
         ds.peakSwing = 0;
